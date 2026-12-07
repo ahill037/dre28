@@ -36,6 +36,43 @@ def main() -> None:
         }
     )
     assert health["result"]["structuredContent"]["status"] == "ok"
+
+    assert {"get_strategic_ramp_plan", "review_tollgate"} <= names
+
+    plan = app.handle(
+        {
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {"name": "get_strategic_ramp_plan", "arguments": {"section": "tollgates"}},
+        }
+    )
+    stages = [gate["id"] for gate in plan["result"]["structuredContent"]["tollgates"]["stages"]]
+    assert stages[0] == "tollgate_1" and stages[-1] == "continuation"
+
+    review = app.handle(
+        {
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "tools/call",
+            "params": {
+                "name": "review_tollgate",
+                "arguments": {"stage": "tollgate_1", "record": {"objective": "Launch site"}},
+            },
+        }
+    )
+    result = review["result"]["structuredContent"]
+    assert result["status"] == "OPEN" and len(result["open_questions"]) == 2
+
+    bad = app.handle(
+        {
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": {"name": "review_tollgate", "arguments": {"stage": "nope"}},
+        }
+    )
+    assert bad["error"]["code"] == -32602
     print("smoke: ok")
 
 

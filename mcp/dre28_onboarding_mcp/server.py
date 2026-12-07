@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from . import strategic_ramp_plan
 
 MAX_REQUEST_BYTES = 64_000
 PROTOCOL_VERSION = "2025-03-26"
@@ -34,6 +35,8 @@ COMMUNICATION_POLICY = {
         "learn": "Inspect current artifacts, sources, and prior decisions; refresh unstable facts.",
         "lead": "Execute the next authorized, high-leverage action without overclaiming.",
     },
+    # Dre Hill's Strategic Ramp Plan, shared verbatim with every DreAnalytica MCP server.
+    "strategic_ramp_plan": list(strategic_ramp_plan.PRINCIPLES),
 }
 
 PROJECT_BRIEF = {
@@ -131,6 +134,49 @@ TOOLS: dict[str, dict[str, Any]] = {
             "additionalProperties": False,
         },
     },
+    # Same names, schema and content as every other DreAnalytica MCP server, so an
+    # agent asks for the plan the same way wherever it is connected.
+    "get_strategic_ramp_plan": {
+        "description": (
+            "Return Dre Hill's Strategic Ramp Plan: horizons, Listen/Learn/Lead, "
+            "the Tollgate Framework, monitoring questions and principles. Read-only."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "section": {
+                    "type": "string",
+                    "enum": list(strategic_ramp_plan.SECTIONS),
+                    "default": "all",
+                },
+                "format": {
+                    "type": "string",
+                    "enum": ["markdown", "json"],
+                    "default": "json",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
+    "review_tollgate": {
+        "description": (
+            "Read a tollgate record against the Strategic Ramp Plan. Returns status DEFINED "
+            "or OPEN, the open questions, observations and engaged parties. Nothing is "
+            "scored or blocked, and nothing is changed."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "stage": {
+                    "type": "string",
+                    "enum": [gate["id"] for gate in strategic_ramp_plan.TOLLGATES],
+                },
+                "record": {"type": "object"},
+            },
+            "required": ["stage"],
+            "additionalProperties": False,
+        },
+    },
     "dre28_health": {
         "description": "Return service health and version metadata.",
         "inputSchema": {
@@ -175,6 +221,11 @@ def _format_policy_markdown() -> str:
             f"- Listen: {lll['listen']}",
             f"- Learn: {lll['learn']}",
             f"- Lead: {lll['lead']}",
+            "",
+            "## Strategic Ramp Plan",
+            *(f"- {item}" for item in COMMUNICATION_POLICY["strategic_ramp_plan"]),
+            "",
+            "Full plan: call `get_strategic_ramp_plan`.",
         ]
     )
 
@@ -187,7 +238,7 @@ class MCPApplication:
         unexpected = sorted(set(args) - allowed)
         if unexpected:
             raise ValueError(f"unexpected arguments: {', '.join(unexpected)}")
-        fmt = args.get("format", "markdown")
+        fmt = args.get("format", TOOLS[name]["inputSchema"]["properties"].get("format", {}).get("default", "markdown"))
         if fmt not in {"markdown", "json"}:
             raise ValueError("format must be 'markdown' or 'json'")
 
@@ -204,6 +255,15 @@ class MCPApplication:
             if fmt == "json":
                 return COMMUNICATION_POLICY
             return _format_policy_markdown()
+        if name == "get_strategic_ramp_plan":
+            section = args.get("section", "all")
+            if fmt == "markdown" and section == "all":
+                return strategic_ramp_plan.as_markdown()
+            return strategic_ramp_plan.as_dict(section)
+        if name == "review_tollgate":
+            if "stage" not in args:
+                raise ValueError("stage is required")
+            return strategic_ramp_plan.review_tollgate(str(args["stage"]), args.get("record"))
         if name == "dre28_health":
             return {
                 "status": "ok",
