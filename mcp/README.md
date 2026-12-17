@@ -17,7 +17,11 @@
 - `dre28_get_onboarding_prompt`
 - `dre28_get_project_brief`
 - `dre28_get_communication_policy`
+- `get_strategic_ramp_plan`: Dre Hill's Strategic Ramp Plan (Listen/Learn/Lead, Tollgate Framework). Same tool on every DreAnalytica MCP server.
+- `review_tollgate`: reads a tollgate record and lists what is still open. Read-only; it never scores or blocks.
 - `dre28_health`
+
+`strategic_ramp_plan.py` is a byte-identical copy of the module shared across DreAnalytica MCP servers. Change it in one place and copy it, so every server stays on the same version.
 
 ## Local Run
 
